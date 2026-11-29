@@ -1,0 +1,20 @@
+{
+  "name": "EuroTrail",
+  "short_name": "EuroTrail",
+  "description": "Honest, receipt-backed European student budget itineraries with real Euro costs, student discount tips, and travel buddy matching.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#faf7f2",
+  "theme_color": "#8c3b24",
+  "categories": ["travel", "navigation", "education"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

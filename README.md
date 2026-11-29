@@ -1,36 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# EuroTrail — Field Notes & Student Budget Routes Across Europe
 
-## Getting Started
+EuroTrail is a full-stack European student budget travel & route-sharing PWA built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and **Leaflet**. Verified university students share stop-by-stop itineraries with itemized Euro receipts, ISIC/ESNcard discount tips, price check-ins, and overlapping-date travel buddy matching.
 
-First, run the development server:
+## Key Features
+
+- **14 Pre-Seeded European Student Itineraries** across 20+ countries (`€84`–`€386`), covering every budget tier (`Under €100`, `€100–€200`, `€200–€350`, `€350+`).
+- **Explore Feed + Interactive Europe Atlas**: Instant filtering by budget tier, country, duration, student card perks (`ISIC`, `ESNcard`, `Youth <26`, `Free Perks`), and keyword — with a **List / Europe Map** switcher and **Side-by-Side Comparison** (up to 3 routes).
+- **Interactive Multi-Day Route Builder & Editor**: SSR-safe Leaflet maps, OpenStreetMap Nominatim place search + map click coordinate picker, live Euro total & category breakdown, and 1-click **Fork & Customize**.
+- **Receipt Verification & Trip Estimator**: Verified student field check-ins (*"Prices still accurate"*), 1–4 traveler group & spending-style budget simulator, and 1-click Google/Apple Maps directions + printable pocket PDF guide.
+- **Verified `.edu` OTP Auth & Travel Buddy Match**: Academic email validation, HMAC-SHA256 signed `httpOnly` sessions, optional Resend email delivery (with local/demo OTP fallback), and overlapping-date student matching.
+- **Dynamic `1080×1920` Instagram Story Cards**: Generated on-demand via `next/og` (`ImageResponse`) at `/api/og?id=<routeId>`, embedding each route's cover photo and category cost breakdown.
+- **Zero-Config Local + Production Dual-Mode Storage**: Runs locally out of the box with auto-seeding `data/db.json`, and upgrades seamlessly to **PostgreSQL** (`DATABASE_URL`) when deployed on Vercel + Neon/Supabase.
+
+## Run Locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). No Docker, external database, or API keys are required for local development.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Production Environment Variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+See [.env.example](./.env.example):
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `DATABASE_URL` — PostgreSQL connection string (Neon / Supabase / Railway). Tables & seed data are created automatically on first request.
+- `SESSION_SECRET` — Random 32+ byte secret for HMAC-signed session cookies (`openssl rand -hex 32`).
+- `RESEND_API_KEY` *(optional)* — Enables real `.edu` OTP email delivery via Resend.
+- `RESEND_FROM_EMAIL` *(optional)* — Verified sender address (e.g., `EuroTrail <noreply@eurotrail.eu>`).

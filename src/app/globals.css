@@ -1,26 +1,108 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #faf7f2;
+  --paper-alt: #f2ede4;
+  --surface: #ffffff;
+  --ink: #1c1917;
+  --ink-muted: #57534e;
+  --ink-subtle: #78716c;
+  --border-warm: #e5dec9;
+  --pine: #1b4d3e;
+  --pine-dark: #143b2f;
+  --pine-soft: #e8f0ec;
+  --terracotta: #c25934;
+  --terracotta-soft: #fbf0eb;
+  --ochre: #c88a2e;
+  --rail-blue: #2b5b84;
+  --plum: #6e4e7e;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--paper);
+  --color-foreground: var(--ink);
+  --font-sans: var(--font-plus-jakarta);
+  --font-serif: var(--font-fraunces);
+  --font-mono: var(--font-jetbrains-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background-color: var(--paper);
+  color: var(--ink);
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-plus-jakarta), -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-editorial {
+  font-family: var(--font-fraunces), Georgia, serif;
+}
+
+/* Warm paper Leaflet popup & map polish */
+.leaflet-container {
+  font-family: var(--font-plus-jakarta), -apple-system, BlinkMacSystemFont, sans-serif !important;
+  background-color: #ebe6dc !important;
+}
+
+.leaflet-popup-content-wrapper {
+  background: #fffdf9 !important;
+  color: #1c1917 !important;
+  border-radius: 12px !important;
+  border: 1px solid #e5dec9 !important;
+  box-shadow: 0 12px 28px -8px rgba(28, 25, 23, 0.16) !important;
+}
+
+.leaflet-popup-tip {
+  background: #fffdf9 !important;
+  border: 1px solid #e5dec9 !important;
+}
+
+.leaflet-control-zoom a {
+  background-color: #fffdf9 !important;
+  color: #1c1917 !important;
+  border-color: #e5dec9 !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #f2ede4 !important;
+}
+
+/* Subtle archival ticket perforation divider */
+.ticket-divider {
+  border-top: 1px dashed #d6cec0;
+}
+
+/* Clean Printable Pocket Guide Styles */
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #1c1917 !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  article,
+  section,
+  aside,
+  li {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
 }

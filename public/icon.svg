@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Warm sun-baked terracotta passport stamp tile -->
+  <rect x="16" y="16" width="480" height="480" rx="124" fill="#8C3B24"/>
+  <!-- Solid warm parchment inner frame -->
+  <rect
+    x="52"
+    y="52"
+    width="408"
+    height="408"
+    rx="94"
+    stroke="#FAF4EA"
+    stroke-opacity="0.52"
+    stroke-width="12"
+  />
+  <!-- Subtle warm horizon contour -->
+  <path
+    d="M96 344Q256 292 416 344"
+    stroke="#F4CF86"
+    stroke-opacity="0.18"
+    stroke-width="8"
+    stroke-linecap="round"
+  />
+  <!-- Thinner dashed winding trail connecting the stops -->
+  <path
+    d="M144 360C144 264 216 312 256 256C296 200 368 248 368 156"
+    stroke="#F4CF86"
+    stroke-width="18"
+    stroke-linecap="round"
+    stroke-dasharray="22 26"
+  />
+  <!-- Origin station ring -->
+  <circle cx="144" cy="360" r="30" fill="#8C3B24" stroke="#FAF4EA" stroke-width="18"/>
+  <!-- Mid-journey waypoint -->
+  <circle cx="256" cy="256" r="18" fill="#FAF4EA" stroke="#8C3B24" stroke-width="6"/>
+  <!-- Warm sunlit ochre destination stamp with 4-point compass star -->
+  <circle cx="368" cy="156" r="46" fill="#DE8A33" stroke="#FAF4EA" stroke-width="14"/>
+  <path
+    d="M368 130L375 149L394 156L375 163L368 182L361 163L342 156L361 149Z"
+    fill="#FAF4EA"
+  />
+</svg>
