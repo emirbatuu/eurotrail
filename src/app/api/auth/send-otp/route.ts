@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
+import nodemailer from 'nodemailer';
 import { storeOtpCode } from '@/lib/db/store';
 import { validateEduEmail } from '@/lib/utils/eduValidator';
 
@@ -19,8 +20,9 @@ interface RateLimitBucket {
 const rateBuckets =
   (globalThis as { __eurotrailOtpRate?: Map<string, RateLimitBucket> })
     .__eurotrailOtpRate ?? new Map<string, RateLimitBucket>();
-(globalThis as { __eurotrailOtpRate?: Map<string, RateLimitBucket> }).__eurotrailOtpRate =
-  rateBuckets;
+(
+  globalThis as { __eurotrailOtpRate?: Map<string, RateLimitBucket> }
+).__eurotrailOtpRate = rateBuckets;
 
 function checkRateLimit(key: string): boolean {
   const now = Date.now();
@@ -34,6 +36,65 @@ function checkRateLimit(key: string): boolean {
   }
   bucket.count += 1;
   return true;
+}
+
+function buildOtpEmailHtml(code: string): string {
+  return `
+    <div style="font-family:Georgia,serif;background:#FAF7F2;color:#1C1917;padding:32px;border-radius:16px;max-width:480px;margin:0 auto;border:1px solid #E5DEC9;">
+      <p style="font-family:monospace;font-size:11px;letter-spacing:0.16em;color:#8C3B24;margin:0 0 8px;">EUROTRAIL · STUDENT FIELD NOTES</p>
+      <h1 style="font-size:24px;margin:0 0 12px;color:#1C1917;">Your verification code</h1>
+      <p style="font-family:sans-serif;font-size:14px;line-height:1.6;color:#57534E;margin:0 0 20px;">
+        Enter this 6-digit code to sign in to your verified student passport. It expires in 10 minutes.
+      </p>
+      <div style="background:#FFFFFF;border:1px solid #E5DEC9;border-radius:12px;padding:18px;text-align:center;font-family:monospace;font-size:32px;font-weight:700;letter-spacing:0.28em;color:#1B4D3E;">
+        ${code}
+      </div>
+      <p style="font-family:sans-serif;font-size:12px;color:#78716C;margin:20px 0 0;">
+        If you didn't request this code, you can safely ignore this email.
+      </p>
+    </div>
+  `;
+}
+
+async function sendOtpEmailViaSmtp(
+  toEmail: string,
+  code: string,
+): Promise<{ sent: boolean; error?: string }> {
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.replace(/\s+/g, '').trim();
+  if (!smtpUser || !smtpPass) {
+    return { sent: false };
+  }
+
+  const host = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com';
+  const port = Number(process.env.SMTP_PORT?.trim() || '465');
+  const fromAddress =
+    process.env.SMTP_FROM?.trim() || `EuroTrail <${smtpUser}>`;
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: {
+        user: smtpUser,
+        pass: smtpPass,
+      },
+    });
+
+    await transporter.sendMail({
+      from: fromAddress,
+      to: toEmail,
+      subject: `Your EuroTrail sign-in code: ${code}`,
+      text: `Your EuroTrail verification code is ${code}. It expires in 10 minutes.`,
+      html: buildOtpEmailHtml(code),
+    });
+
+    return { sent: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { sent: false, error: message };
+  }
 }
 
 async function sendOtpEmailViaResend(
@@ -58,21 +119,7 @@ async function sendOtpEmailViaResend(
       from: fromEmail,
       to: [toEmail],
       subject: `Your EuroTrail sign-in code: ${code}`,
-      html: `
-        <div style="font-family:Georgia,serif;background:#FAF7F2;color:#1C1917;padding:32px;border-radius:16px;max-width:480px;margin:0 auto;border:1px solid #E5DEC9;">
-          <p style="font-family:monospace;font-size:11px;letter-spacing:0.16em;color:#C25934;margin:0 0 8px;">EUROTRAIL · STUDENT FIELD NOTES</p>
-          <h1 style="font-size:24px;margin:0 0 12px;">Your verification code</h1>
-          <p style="font-family:sans-serif;font-size:14px;line-height:1.6;color:#57534E;margin:0 0 20px;">
-            Enter this 6-digit code to sign in to your verified student passport. It expires in 10 minutes.
-          </p>
-          <div style="background:#FFFFFF;border:1px solid #E5DEC9;border-radius:12px;padding:18px;text-align:center;font-family:monospace;font-size:32px;font-weight:700;letter-spacing:0.28em;color:#1B4D3E;">
-            ${code}
-          </div>
-          <p style="font-family:sans-serif;font-size:12px;color:#78716C;margin:20px 0 0;">
-            If you didn't request this code, you can safely ignore this email.
-          </p>
-        </div>
-      `,
+      html: buildOtpEmailHtml(code),
     }),
   });
 
@@ -106,7 +153,8 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           ok: false,
-          error: 'Too many code requests. Please wait a few minutes and try again.',
+          error:
+            'Too many code requests. Please wait a few minutes and try again.',
         },
         { status: 429 },
       );
@@ -115,6 +163,36 @@ export async function POST(request: Request) {
     const code = String(crypto.randomInt(100000, 1000000));
     await storeOtpCode(validation.normalizedEmail, code, OTP_TTL_SECONDS);
 
+    // 1. Prefer Gmail / Custom SMTP if configured (free, sends to any .edu inbox)
+    const hasSmtp = Boolean(
+      process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim(),
+    );
+    if (hasSmtp) {
+      const delivery = await sendOtpEmailViaSmtp(
+        validation.normalizedEmail,
+        code,
+      );
+      if (!delivery.sent) {
+        console.error('SMTP OTP delivery error:', delivery.error);
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              'Could not send verification email via SMTP. Please check your email settings.',
+          },
+          { status: 502 },
+        );
+      }
+
+      return NextResponse.json({
+        ok: true,
+        email: validation.normalizedEmail,
+        deliveryMode: 'email',
+        expiresInSeconds: OTP_TTL_SECONDS,
+      });
+    }
+
+    // 2. Fallback to Resend API if configured (for custom domain deployments)
     const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
     if (hasResend) {
       const delivery = await sendOtpEmailViaResend(
@@ -141,7 +219,7 @@ export async function POST(request: Request) {
       });
     }
 
-    // Demo / Local Dev mode when RESEND_API_KEY is not configured
+    // 3. Demo / Local Dev mode when no email provider is configured
     return NextResponse.json({
       ok: true,
       email: validation.normalizedEmail,
