@@ -18,6 +18,7 @@ import {
   calculateBudgetTier,
   calculateTotalBudget,
 } from '@/lib/utils/budgetHelpers';
+import { resolveSessionSecret } from '@/lib/auth/config';
 import { createSeedData } from '@/lib/db/seedData';
 
 const IS_VERCEL = process.env.VERCEL === '1';
@@ -273,11 +274,27 @@ export async function resetDb(): Promise<DatabaseSchema> {
 // ---------------------------------------------------------------------------
 
 function hashOtp(email: string, code: string): string {
-  const secret = process.env.SESSION_SECRET || 'eurotrail-local-otp-salt';
+  const secret = resolveSessionSecret(process.env, 'eurotrail-local-otp-salt');
   return crypto
     .createHmac('sha256', secret)
     .update(`${email.toLowerCase()}:${code}`)
     .digest('hex');
+}
+
+export async function checkStorageHealth(): Promise<{
+  storage: 'postgres' | 'json_local';
+  dbConnected: boolean;
+}> {
+  const pool = getPgPool();
+  if (!pool) {
+    return { storage: 'json_local', dbConnected: true };
+  }
+  try {
+    await pool.query('SELECT 1');
+    return { storage: 'postgres', dbConnected: true };
+  } catch {
+    return { storage: 'postgres', dbConnected: false };
+  }
 }
 
 function getMemoryOtpMap() {

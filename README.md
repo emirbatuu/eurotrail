@@ -63,11 +63,18 @@ npm run build       # next build
 
 GitHub Actions (`.github/workflows/ci.yml`) runs all four checks on every push and pull request to `main`.
 
-## Production Environment Variables
+## Production Environment Variables & Readiness
 
-See [.env.example](./.env.example):
+See [.env.example](./.env.example) and [PRODUCTION_CHECKLIST.md](./PRODUCTION_CHECKLIST.md):
 
 - `DATABASE_URL` — PostgreSQL connection string (Neon / Supabase / Railway). Tables & seed data are created automatically on first request.
-- `SESSION_SECRET` — **Required in production:** random 32+ byte secret for HMAC-signed session cookies (`openssl rand -hex 32`).
+- `SESSION_SECRET` — **Required in production:** random 32+ character secret for HMAC-signed session cookies & OTP hashes (`openssl rand -hex 32`).
+- `ENFORCE_STRICT_PROD` — Set to `true` after configuring env vars to disable demo OTP responses and fail closed on weak/missing `SESSION_SECRET`.
 - `SMTP_USER` / `SMTP_PASS` / `SMTP_HOST` / `SMTP_PORT` / `SMTP_FROM` *(Option A)* — Enables `.edu` OTP delivery via Gmail SMTP (`nodemailer`).
 - `RESEND_API_KEY` / `RESEND_FROM_EMAIL` *(Option B)* — Enables `.edu` OTP delivery via Resend with a verified custom domain.
+
+### Health Endpoint & Security Hardening
+
+- `GET /api/health` — Non-secret readiness check reporting `prodReady`, `storage` (`postgres` / `json_local`), `dbConnected`, `emailConfigured`, `sessionSecretConfigured`, and `demoOtpDisabled`.
+- `POST /api/auth/send-otp` — Composite per-email (`3 / 10 min`) and per-IP (`10 / 10 min`) rate limiting with `Retry-After` headers.
+- `next.config.ts` — Security headers (`HSTS`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`).

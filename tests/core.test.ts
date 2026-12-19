@@ -2,6 +2,19 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  canUseDemoOtp,
+  hasStrongSessionSecret,
+  isDatabaseConfigured,
+  isEmailProviderConfigured,
+  isStrictProdEnabled,
+  resolveSessionSecret,
+} from '../src/lib/auth/config.ts';
+import {
+  checkCompositeRateLimits,
+  consumeRateLimit,
+  type RateLimitBucket,
+} from '../src/lib/auth/rateLimit.ts';
+import {
   calculateBudgetTier,
   calculateTotalBudget,
   formatEur,
@@ -111,5 +124,90 @@ describe('budgetHelpers', () => {
     assert.equal(breakdown.activity.count, 0);
     assert.equal(getTierLabel('100_200'), '€100 – €200');
     assert.match(formatEur(84), /84/);
+  });
+});
+
+describe('auth/config strict production guards', () => {
+  const strongSecret = 'a'.repeat(48);
+
+  it('allows dev fallback and demo OTP when ENFORCE_STRICT_PROD is unset', () => {
+    assert.equal(isStrictProdEnabled({}), false);
+    assert.equal(canUseDemoOtp({}), true);
+    assert.equal(resolveSessionSecret({}, 'dev-fallback'), 'dev-fallback');
+  });
+
+  it('fails closed on missing or short SESSION_SECRET when ENFORCE_STRICT_PROD=true', () => {
+    assert.equal(isStrictProdEnabled({ ENFORCE_STRICT_PROD: 'true' }), true);
+    assert.equal(canUseDemoOtp({ ENFORCE_STRICT_PROD: 'true' }), false);
+    assert.throws(() => resolveSessionSecret({ ENFORCE_STRICT_PROD: 'true' }));
+    assert.throws(() =>
+      resolveSessionSecret({
+        ENFORCE_STRICT_PROD: 'true',
+        SESSION_SECRET: 'too-short',
+      }),
+    );
+    assert.equal(
+      resolveSessionSecret({
+        ENFORCE_STRICT_PROD: 'true',
+        SESSION_SECRET: strongSecret,
+      }),
+      strongSecret,
+    );
+  });
+
+  it('accurately detects database, email provider, and strong secret status', () => {
+    assert.equal(isDatabaseConfigured({}), false);
+    assert.equal(isDatabaseConfigured({ DATABASE_URL: 'postgres://db' }), true);
+    assert.equal(isEmailProviderConfigured({ SMTP_USER: 'a@b.com' }), false);
+    assert.equal(
+      isEmailProviderConfigured({ SMTP_USER: 'a@b.com', SMTP_PASS: 'app-pw' }),
+      true,
+    );
+    assert.equal(isEmailProviderConfigured({ RESEND_API_KEY: 're_123' }), true);
+    assert.equal(hasStrongSessionSecret({ SESSION_SECRET: 'short' }), false);
+    assert.equal(hasStrongSessionSecret({ SESSION_SECRET: strongSecret }), true);
+  });
+});
+
+describe('auth/rateLimit composite limiter', () => {
+  it('enforces per-bucket limits, returns Retry-After, and resets after window expiry', () => {
+    const store = new Map<string, RateLimitBucket>();
+    const rule = { key: 'email:a@rtu.lv', maxRequests: 2, windowMs: 10_000 };
+
+    assert.equal(consumeRateLimit(store, rule, 1000).allowed, true);
+    assert.equal(consumeRateLimit(store, rule, 2000).allowed, true);
+    const blocked = consumeRateLimit(store, rule, 3000);
+    assert.equal(blocked.allowed, false);
+    assert.equal(blocked.retryAfterSeconds, 8);
+
+    const reset = consumeRateLimit(store, rule, 11_001);
+    assert.equal(reset.allowed, true);
+    assert.equal(reset.remaining, 1);
+  });
+
+  it('blocks one IP spraying many distinct .edu addresses without inflating healthy email buckets', () => {
+    const store = new Map<string, RateLimitBucket>();
+    for (let i = 0; i < 3; i += 1) {
+      const res = checkCompositeRateLimits(
+        store,
+        [
+          { key: `email:user${i}@lu.lv`, maxRequests: 2, windowMs: 60_000 },
+          { key: 'ip:198.51.100.7', maxRequests: 3, windowMs: 60_000 },
+        ],
+        5000,
+      );
+      assert.equal(res.allowed, true);
+    }
+
+    const sprayed = checkCompositeRateLimits(
+      store,
+      [
+        { key: 'email:victim@rtu.lv', maxRequests: 2, windowMs: 60_000 },
+        { key: 'ip:198.51.100.7', maxRequests: 3, windowMs: 60_000 },
+      ],
+      6000,
+    );
+    assert.equal(sprayed.allowed, false);
+    assert.equal(store.get('email:victim@rtu.lv'), undefined);
   });
 });

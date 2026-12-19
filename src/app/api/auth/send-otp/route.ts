@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
+import { canUseDemoOtp } from '@/lib/auth/config';
+import {
+  checkCompositeRateLimits,
+  type RateLimitBucket,
+} from '@/lib/auth/rateLimit';
 import { storeOtpCode } from '@/lib/db/store';
 import { validateEduEmail } from '@/lib/utils/eduValidator';
 
@@ -9,13 +14,9 @@ interface SendOtpRequestBody {
 }
 
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const RATE_LIMIT_MAX_REQUESTS = 6;
+const RATE_LIMIT_PER_EMAIL = 3;
+const RATE_LIMIT_PER_IP = 10;
 const OTP_TTL_SECONDS = 600;
-
-interface RateLimitBucket {
-  count: number;
-  resetAt: number;
-}
 
 const rateBuckets =
   (globalThis as { __eurotrailOtpRate?: Map<string, RateLimitBucket> })
@@ -23,20 +24,6 @@ const rateBuckets =
 (
   globalThis as { __eurotrailOtpRate?: Map<string, RateLimitBucket> }
 ).__eurotrailOtpRate = rateBuckets;
-
-function checkRateLimit(key: string): boolean {
-  const now = Date.now();
-  const bucket = rateBuckets.get(key);
-  if (!bucket || bucket.resetAt < now) {
-    rateBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return true;
-  }
-  if (bucket.count >= RATE_LIMIT_MAX_REQUESTS) {
-    return false;
-  }
-  bucket.count += 1;
-  return true;
-}
 
 function buildOtpEmailHtml(code: string): string {
   return `
@@ -149,14 +136,29 @@ export async function POST(request: Request) {
 
     const ip =
       request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-    if (!checkRateLimit(`${ip}:${validation.normalizedEmail}`)) {
+    const rateCheck = checkCompositeRateLimits(rateBuckets, [
+      {
+        key: `email:${validation.normalizedEmail}`,
+        maxRequests: RATE_LIMIT_PER_EMAIL,
+        windowMs: RATE_LIMIT_WINDOW_MS,
+      },
+      {
+        key: `ip:${ip}`,
+        maxRequests: RATE_LIMIT_PER_IP,
+        windowMs: RATE_LIMIT_WINDOW_MS,
+      },
+    ]);
+    if (!rateCheck.allowed) {
       return NextResponse.json(
         {
           ok: false,
           error:
             'Too many code requests. Please wait a few minutes and try again.',
         },
-        { status: 429 },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rateCheck.retryAfterSeconds) },
+        },
       );
     }
 
@@ -219,7 +221,18 @@ export async function POST(request: Request) {
       });
     }
 
-    // 3. Demo / Local Dev mode when no email provider is configured
+    // 3. Demo / Local Dev mode (disabled whenever ENFORCE_STRICT_PROD=true)
+    if (!canUseDemoOtp(process.env)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            'Email verification service is not configured for production. Please contact the administrator.',
+        },
+        { status: 503 },
+      );
+    }
+
     return NextResponse.json({
       ok: true,
       email: validation.normalizedEmail,

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { cookies } from 'next/headers';
+import { resolveSessionSecret } from '@/lib/auth/config';
 import { getProfileById } from '@/lib/db/store';
 import type { Profile } from '@/lib/types/database';
 
@@ -8,10 +9,7 @@ export const SESSION_COOKIE_NAME = 'eurotrail_user_id';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
 function getSessionSecret(): string {
-  return (
-    process.env.SESSION_SECRET?.trim() ||
-    'eurotrail-dev-fallback-secret-set-SESSION_SECRET-in-prod'
-  );
+  return resolveSessionSecret(process.env);
 }
 
 function signUserId(userId: string): string {
